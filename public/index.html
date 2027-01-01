@@ -149,6 +149,42 @@
   .code-body pre { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.6; color: #dbe7ff; }
   .code-body pre code { white-space: pre; }
 
+  .editor-panel {
+    margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .editor-panel h2 { font-size: 15px; color: var(--text-dim); font-weight: 600; }
+  .editor-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .editor-row input[type="text"], .editor-row select {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+    color: var(--text); padding: 9px 11px; font-size: 14px; outline: none; font-family: inherit;
+  }
+  .editor-row input[type="text"] { flex: 1; min-width: 120px; }
+  .clip-list { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; }
+  .clip-row {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px;
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .clip-row-head { display: flex; align-items: center; gap: 8px; }
+  .clip-tag { font-size: 12px; color: var(--accent); background: rgba(56,189,248,0.12); border-radius: 999px; padding: 2px 8px; flex: none; }
+  .clip-name { font-size: 13px; color: var(--text-dim); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .clip-ops { display: flex; gap: 6px; flex: none; }
+  .clip-ops button {
+    border: 1px solid var(--border); background: var(--panel); color: var(--text-dim);
+    border-radius: 8px; width: 28px; height: 28px; cursor: pointer; font-size: 13px;
+  }
+  .clip-ops button:hover { color: var(--text); border-color: var(--accent); }
+  .clip-ops .clip-del:hover { color: #fca5a5; border-color: #fca5a5; }
+  .clip-row input[type="text"] {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text); padding: 7px 10px; font-size: 13px; outline: none; font-family: inherit;
+  }
+  .clip-row .clip-duration { width: 90px; }
+  .clip-meta { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--text-dim); }
+  .editor-status { font-size: 13px; color: var(--text-dim); min-height: 18px; }
+  .editor-status.error { color: #fca5a5; }
+  .editor-status.ok { color: #34d399; }
+
   #follower {
     position: fixed; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%;
     background: radial-gradient(circle at 35% 35%, #7dd3fc, #2563eb);
@@ -213,6 +249,23 @@
     <div class="spec" id="specPanel" hidden>
       <div class="spec-title" id="specTitle"></div>
       <div id="specRows"></div>
+    </div>
+    <div class="editor-panel">
+      <h2>本地剪辑台（离线可用）</h2>
+      <div class="editor-row">
+        <input id="clipTitle" type="text" placeholder="成片标题（可选）" maxlength="40" />
+        <select id="clipTransition">
+          <option value="fade">淡入淡出</option>
+          <option value="none">硬切</option>
+        </select>
+      </div>
+      <div class="clip-list" id="clipList"></div>
+      <div class="editor-row">
+        <button class="chip" id="addClipBtn">＋ 添加素材</button>
+        <button class="send-btn" id="renderClipBtn">导出成片</button>
+      </div>
+      <div class="editor-status" id="clipStatus"></div>
+      <input type="file" id="clipFile" multiple accept="video/*,image/*" hidden />
     </div>
     <div class="kb-panel">
       <h2>知识库</h2>
@@ -521,6 +574,157 @@
   });
 
   loadKb();
+
+  // 本地剪辑台：上传素材、排序、加字幕、导出成片（离线，不依赖云端模型）
+  const clipListEl = document.getElementById('clipList');
+  const clipFile = document.getElementById('clipFile');
+  const addClipBtn = document.getElementById('addClipBtn');
+  const renderClipBtn = document.getElementById('renderClipBtn');
+  const clipStatus = document.getElementById('clipStatus');
+  const clipTitleEl = document.getElementById('clipTitle');
+  const clipTransitionEl = document.getElementById('clipTransition');
+  let clipItems = [];
+
+  function setClipStatus(text, cls) {
+    clipStatus.textContent = text || '';
+    clipStatus.className = 'editor-status' + (cls ? ' ' + cls : '');
+  }
+
+  const readAsDataURL = (file) => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+
+  async function uploadClip(file) {
+    const dataUrl = await readAsDataURL(file);
+    const data = dataUrl.split(',')[1];
+    const resp = await fetch('/api/clips/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: file.name, mime: file.type, data }),
+    });
+    const saved = await resp.json();
+    if (!resp.ok) throw new Error(saved.error || '上传失败');
+    return {
+      type: saved.type,
+      src: saved.url,
+      file: saved.file,
+      name: saved.name,
+      caption: '',
+      durationSec: saved.type === 'video' ? 5 : 3,
+    };
+  }
+
+  function renderClipList() {
+    clipListEl.innerHTML = '';
+    if (!clipItems.length) {
+      clipListEl.innerHTML = '<div class="clip-meta">还没有素材，点“＋ 添加素材”导入视频或图片。</div>';
+      return;
+    }
+    clipItems.forEach((item, i) => {
+      const row = document.createElement('div');
+      row.className = 'clip-row';
+
+      const head = document.createElement('div');
+      head.className = 'clip-row-head';
+      const tag = document.createElement('span');
+      tag.className = 'clip-tag';
+      tag.textContent = item.type === 'video' ? '视频' : '图片';
+      const name = document.createElement('span');
+      name.className = 'clip-name';
+      name.textContent = item.name;
+      const ops = document.createElement('div');
+      ops.className = 'clip-ops';
+      const up = document.createElement('button');
+      up.textContent = '↑';
+      up.disabled = i === 0;
+      const down = document.createElement('button');
+      down.textContent = '↓';
+      down.disabled = i === clipItems.length - 1;
+      const del = document.createElement('button');
+      del.className = 'clip-del';
+      del.textContent = '✕';
+      up.onclick = () => { if (i > 0) { [clipItems[i - 1], clipItems[i]] = [clipItems[i], clipItems[i - 1]]; renderClipList(); } };
+      down.onclick = () => { if (i < clipItems.length - 1) { [clipItems[i + 1], clipItems[i]] = [clipItems[i], clipItems[i + 1]]; renderClipList(); } };
+      del.onclick = () => { clipItems.splice(i, 1); renderClipList(); };
+      ops.append(up, down, del);
+      head.append(tag, name, ops);
+
+      const caption = document.createElement('input');
+      caption.type = 'text';
+      caption.placeholder = '这条素材的字幕（可选）';
+      caption.value = item.caption;
+      caption.oninput = () => { item.caption = caption.value; };
+
+      const meta = document.createElement('div');
+      meta.className = 'clip-meta';
+      const durLabel = document.createElement('span');
+      durLabel.textContent = '时长(秒)';
+      const dur = document.createElement('input');
+      dur.type = 'number';
+      dur.className = 'clip-duration';
+      dur.min = 1;
+      dur.max = 30;
+      dur.value = item.durationSec;
+      dur.oninput = () => { item.durationSec = Number(dur.value) || item.durationSec; };
+      meta.append(durLabel, dur);
+
+      row.append(head, caption, meta);
+      clipListEl.appendChild(row);
+    });
+  }
+
+  addClipBtn.onclick = () => clipFile.click();
+  clipFile.onchange = async () => {
+    const files = Array.from(clipFile.files || []);
+    clipFile.value = '';
+    if (!files.length) return;
+    setClipStatus('正在上传素材…');
+    try {
+      for (const f of files) {
+        const item = await uploadClip(f);
+        clipItems.push(item);
+      }
+      renderClipList();
+      setClipStatus(`已添加 ${clipItems.length} 个素材。`, 'ok');
+    } catch (e) {
+      setClipStatus('上传失败：' + e.message, 'error');
+    }
+  };
+
+  renderClipBtn.onclick = async () => {
+    if (!clipItems.length) { setClipStatus('请先添加素材。', 'error'); return; }
+    setClipStatus('正在渲染成片，请勿重复点击…');
+    renderClipBtn.disabled = true;
+    try {
+      const resp = await fetch('/api/clips/render', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: clipTitleEl.value,
+          transition: clipTransitionEl.value,
+          items: clipItems.map((it) => ({
+            type: it.type,
+            src: it.src,
+            caption: it.caption,
+            durationSec: it.durationSec,
+          })),
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || '渲染失败');
+      showVideo(data.videoUrl, { title: clipTitleEl.value });
+      setClipStatus('成片已导出，可在上方播放；右键视频可另存。', 'ok');
+    } catch (e) {
+      setClipStatus('导出失败：' + e.message, 'error');
+    } finally {
+      renderClipBtn.disabled = false;
+    }
+  };
+
+  renderClipList();
 
   // 屏幕跟随：点击页面任意位置，小球平滑移动到该处
   const follower = document.getElementById('follower');
