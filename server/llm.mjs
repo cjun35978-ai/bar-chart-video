@@ -88,7 +88,7 @@ const GENERIC_TAIL = /(视频动画|柱状图|条形图|增长动画|统计图|�
 const stripLabels = (s) => s.replace(/Q[1-4]\b/gi, '');
 
 // 分镜短片相关关键词：有角色、有情节、多场景。
-const COMIC_INTENT = /(漫画|短剧|短片|动画|连续剧|电视剧|电影|剧情|故事片|分镜|第一幕|第二幕|第三幕|主角|少年|少女|灵狐|邂逅|冒险故事|一段故事)/;
+const COMIC_INTENT = /(漫画|短剧|短片|动画|连续剧|电视剧|电影|剧情|故事片|分镜|第一幕|第二幕|第三幕|主角|少年|少女|少女|灵狐|邂逅|冒险故事|一段故事)/;
 
 const extractTitle = (instruction) => {
   const cleaned = stripLabels(instruction);
@@ -146,6 +146,52 @@ const callWorkersAi = async (token, account, model, payload) => {
   }
   const choice = json?.result?.choices?.[0];
   return choice?.message?.content ?? choice?.text ?? '';
+};
+
+/**
+ * 仅依据知识库资料回答用户问题；离线或调用失败时返回 null，由调用方兜底。
+ * @param {string} question 用户问题
+ * @param {string} contextText 检索到的知识库资料（已拼接好）
+ */
+const sanitizeAnswer = (text) =>
+  String(text || '')
+    .replace(/```[a-zA-Z]*\n?/g, '')
+    .replace(/```/g, '')
+    .replace(/`/g, '')
+    .replace(/\*\*/g, '')
+    .trim();
+
+export const answerFromContext = async (question, contextText) => {
+  const token = process.env.CLOUDFLARE_API_TOKEN;
+  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+  if (!token || !account) return null;
+
+  const system = `你是知识库问答助手。只能依据下面【知识库资料】回答用户问题；资料里没有依据的内容不要编造，直接说明“知识库暂未收录该内容”。用中文简洁回答，不要使用 Markdown 代码块、加粗和反引号，分点用短横线。\n\n【知识库资料】\n${contextText}`;
+
+  const ask = async (model) => {
+    const payload =
+      model === PRIMARY_MODEL
+        ? {
+            messages: [
+              { role: 'system', content: system },
+              { role: 'user', content: question },
+            ],
+            max_tokens: 500,
+          }
+        : { prompt: `${system}\n\n用户问题：${question}`, max_tokens: 500 };
+    const text = await callWorkersAi(token, account, model, payload);
+    return text && sanitizeAnswer(text);
+  };
+
+  try {
+    return (await ask(PRIMARY_MODEL)) || null;
+  } catch {
+    try {
+      return (await ask(FALLBACK_MODEL)) || null;
+    } catch {
+      return null;
+    }
+  }
 };
 
 const parseWithModel = async (token, account, instruction, model) => {
