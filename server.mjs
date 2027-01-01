@@ -2,11 +2,12 @@ import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
-import { callLlm } from './server/llm.mjs';
+import { callLlm, answerFromContext } from './server/llm.mjs';
 import { transcribe } from './server/voice.mjs';
 import { renderSpec, renderComic } from './server/render.mjs';
 import { generateImage } from './server/image.mjs';
 import { generateComicImages } from './server/comic.mjs';
+import { listEntries, addEntry, removeEntry, search } from './server/kb.mjs';
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -149,6 +150,20 @@ const server = http.createServer(async (req, res) => {
 
       const result = await callLlm(text);
       if (result.kind === 'other') {
+        const hits = search(text, 3);
+        if (hits.length) {
+          const contextText = hits
+            .map((h, i) => `${i + 1}. 【${h.entry.title}】${h.entry.content}`)
+            .join('\n');
+          const answer = await answerFromContext(text, contextText);
+          if (answer) {
+            return sendJson(res, 200, {
+              kind: 'kb',
+              reply: answer,
+              sources: hits.map((h) => h.entry.title),
+            });
+          }
+        }
         return sendJson(res, 200, { reply: result.reply, kind: 'other' });
       }
       if (result.kind === 'image') {
@@ -190,6 +205,23 @@ const server = http.createServer(async (req, res) => {
       const mime = req.headers['x-audio-mime'] || 'audio/webm';
       const text = await transcribe(audio, mime);
       return sendJson(res, 200, { text });
+    }
+
+    if (req.method === 'GET' && p === '/api/kb') {
+      return sendJson(res, 200, { entries: listEntries() });
+    }
+
+    if (req.method === 'POST' && p === '/api/kb') {
+      const body = await readBody(req);
+      const parsed = JSON.parse(body.toString('utf8') || '{}');
+      const entry = addEntry(parsed);
+      return sendJson(res, 200, { entry });
+    }
+
+    if (req.method === 'DELETE' && p.startsWith('/api/kb/')) {
+      const id = decodeURIComponent(p.slice('/api/kb/'.length));
+      const ok = removeEntry(id);
+      return sendJson(res, ok ? 200 : 404, ok ? { ok: true } : { error: '条目不存在' });
     }
 
     if (req.method === 'GET' && p.startsWith('/image/')) {
