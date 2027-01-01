@@ -1,311 +1,483 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>语音视频助手</title>
-  <style>
-    :root {
-      --bg: #0f1220;
-      --panel: #181c2f;
-      --panel-2: #20253d;
-      --text: #eef1ff;
-      --muted: #9aa1c4;
-      --accent: #6c8cff;
-      --accent-2: #8f6cff;
-      --ok: #3ecf8e;
-      --warn: #ffb454;
-      --border: #2c3252;
-      --radius: 16px;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background: radial-gradient(1200px 800px at 20% -10%, #26305a 0%, var(--bg) 55%);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-    }
-    .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
-    header { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
-    .logo {
-      width: 44px; height: 44px; border-radius: 12px;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      display: grid; place-items: center; font-size: 22px; font-weight: 700;
-    }
-    h1 { font-size: 22px; margin: 0; }
-    .sub { color: var(--muted); font-size: 13px; margin-top: 3px; }
-    .status { margin-left: auto; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-    .dot.on { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
-    .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
-    .card h2 { font-size: 15px; margin: 0 0 12px; color: var(--text); }
-    .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-    .examples button {
-      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
-      border-radius: 999px; padding: 7px 13px; font-size: 13px; cursor: pointer;
-    }
-    .examples button:hover { border-color: var(--accent); }
-    .input-row { display: flex; gap: 10px; }
-    textarea {
-      flex: 1; resize: vertical; min-height: 56px; background: var(--panel-2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; font-size: 15px; line-height: 1.5;
-    }
-    textarea:focus { outline: none; border-color: var(--accent); }
-    .actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-    button.primary, button.ghost, button.mic {
-      border-radius: 12px; padding: 11px 16px; font-size: 14px; cursor: pointer; border: 1px solid transparent;
-    }
-    button.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; font-weight: 600; }
-    button.ghost { background: var(--panel-2); color: var(--text); border-color: var(--border); }
-    button.mic { width: 48px; height: 48px; border-radius: 50%; background: var(--panel-2); border-color: var(--border); font-size: 20px; }
-    button.mic.recording { background: #ff5470; border-color: #ff5470; animation: pulse 1.2s infinite; }
-    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255,84,112,.5); } 100% { box-shadow: 0 0 0 16px rgba(255,84,112,0); } }
-    .reply { margin-top: 14px; color: var(--muted); font-size: 14px; min-height: 20px; }
-    .reply strong { color: var(--text); }
-    .result { margin-top: 18px; }
-    .result video, .result img { width: 100%; border-radius: 14px; background: #000; border: 1px solid var(--border); }
-    .comic-strip { display: grid; gap: 12px; }
-    .scene { background: var(--panel-2); border-radius: 14px; overflow: hidden; border: 1px solid var(--border); }
-    .scene img { width: 100%; display: block; }
-    .scene .caption { padding: 10px 12px; font-size: 13px; color: var(--text); }
-    .meta { color: var(--muted); font-size: 12px; margin-top: 8px; }
-    .error { color: #ff7b8f; }
-    .hint { color: var(--muted); font-size: 12px; margin-top: 10px; line-height: 1.6; }
-    .progress { height: 6px; background: var(--panel-2); border-radius: 999px; overflow: hidden; margin-top: 12px; }
-    .progress > div { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .3s; }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>语音视频助手</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #131a2e;
+    --panel-2: #1a2340;
+    --border: rgba(255, 255, 255, 0.08);
+    --text: #e8edf7;
+    --text-dim: #9aa7c4;
+    --accent: #38bdf8;
+    --accent-2: #2563eb;
+    --user-bubble: #2563eb;
+    --assistant-bubble: #1c2745;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 22px; border-bottom: 1px solid var(--border);
+  }
+  header h1 { font-size: 18px; font-weight: 700; }
+  header h1 span { color: var(--accent); }
+  .voice-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); }
+  .voice-toggle input { accent-color: var(--accent); }
+
+  main {
+    flex: 1; display: grid; grid-template-columns: 1fr 430px; gap: 16px;
+    padding: 16px 22px; min-height: 0;
+  }
+  .chat-col { display: flex; flex-direction: column; min-height: 0; gap: 12px; }
+
+  .messages {
+    flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
+    padding: 6px 4px;
+  }
+  .msg { display: flex; max-width: 78%; }
+  .msg.user { align-self: flex-end; }
+  .msg.assistant { align-self: flex-start; }
+  .bubble {
+    padding: 12px 15px; border-radius: 16px; line-height: 1.55; font-size: 15px;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .msg.user .bubble { background: var(--user-bubble); border-bottom-right-radius: 6px; }
+  .msg.assistant .bubble { background: var(--assistant-bubble); border-bottom-left-radius: 6px; }
+  .bubble.status { color: var(--text-dim); font-style: italic; }
+  .bubble.error { color: #fca5a5; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text-dim);
+    border-radius: 999px; padding: 7px 13px; font-size: 13px; cursor: pointer;
+  }
+  .chip:hover { color: var(--text); border-color: var(--accent); }
+
+  .input-bar {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 18px;
+    padding: 10px 12px;
+  }
+  .mic-btn {
+    width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border);
+    cursor: pointer; background: var(--panel-2); color: var(--accent); flex: none;
+    display: flex; align-items: center; justify-content: center; transition: all .18s ease;
+  }
+  .mic-btn:hover { border-color: var(--accent); background: rgba(56,189,248,0.12); }
+  .mic-btn svg { width: 22px; height: 22px; }
+  .mic-btn.recording { background: #dc2626; border-color: #dc2626; color: #fff; animation: pulse 1.2s infinite; }
+  .mic-btn:disabled { opacity: .4; cursor: not-allowed; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.5); }
+    70% { box-shadow: 0 0 0 14px rgba(220, 38, 38, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+  }
+  #input {
+    flex: 1; background: transparent; border: none; outline: none; color: var(--text);
+    font-size: 15px; padding: 8px 6px;
+  }
+  #input::placeholder { color: var(--text-dim); }
+  .send-btn {
+    border: none; border-radius: 14px; padding: 11px 18px; font-size: 15px; cursor: pointer;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; font-weight: 600;
+  }
+  .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .video-col {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 20px;
+    display: flex; flex-direction: column; padding: 16px; min-height: 0;
+  }
+  .video-col h2 { font-size: 15px; color: var(--text-dim); margin-bottom: 12px; font-weight: 600; }
+  .video-wrap {
+    flex: 1; min-height: 260px; border-radius: 14px; overflow: hidden; background: #050810;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .video-wrap video { width: 100%; height: 100%; object-fit: contain; }
+  .video-placeholder { color: var(--text-dim); font-size: 14px; text-align: center; padding: 20px; }
+  .spec { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .spec-title { font-size: 16px; font-weight: 700; }
+  .spec-row { display: flex; justify-content: space-between; font-size: 14px; color: var(--text-dim); }
+  .spec-row b { color: var(--text); }
+
+  .kb-panel {
+    margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px;
+    display: flex; flex-direction: column; gap: 10px; max-height: 280px;
+  }
+  .kb-panel h2 { font-size: 15px; color: var(--text-dim); font-weight: 600; }
+  .kb-list { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .kb-item {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
+  }
+  .kb-item-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .kb-item-title { font-size: 14px; font-weight: 600; }
+  .kb-item-body { font-size: 13px; color: var(--text-dim); margin-top: 4px; line-height: 1.5; }
+  .kb-item-tags { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .kb-tag { font-size: 12px; color: var(--accent); background: rgba(56,189,248,0.12); border-radius: 999px; padding: 2px 8px; }
+  .kb-del { border: none; background: transparent; color: #fca5a5; cursor: pointer; font-size: 13px; flex: none; }
+  .kb-form { display: flex; flex-direction: column; gap: 8px; }
+  .kb-form input, .kb-form textarea {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+    color: var(--text); padding: 9px 11px; font-size: 14px; outline: none; font-family: inherit;
+  }
+  .kb-form textarea { resize: vertical; min-height: 54px; }
+  .kb-form .send-btn { align-self: flex-start; padding: 9px 16px; }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+    .video-col { min-height: 300px; }
+  }
+</style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div class="logo">视</div>
-      <div>
-        <h1>语音视频助手</h1>
-        <div class="sub">说话或打字，生成数据视频、图片或分镜短片</div>
+<header>
+  <h1>📊 数据<span>柱状图视频</span></h1>
+  <label class="voice-toggle">
+    <input type="checkbox" id="voiceToggle" checked /> 语音播报
+  </label>
+</header>
+
+<main>
+  <section class="chat-col">
+    <div class="messages" id="messages">
+      <div class="msg assistant">
+        <div class="bubble">你好，给标题和四组数据可做柱状图视频，描述画面可画静态图片，给一段情节可做分镜漫画短片。</div>
       </div>
-      <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">连接中…</span></div>
-    </header>
-
-    <div class="grid">
-      <section class="card">
-        <h2>输入需求</h2>
-        <div class="examples" id="examples"></div>
-        <div class="input-row">
-          <textarea id="prompt" placeholder="例如：第一季度销售额 120 万，第二季度 260 万，第三季度 420 万，第四季度 680 万"></textarea>
-        </div>
-        <div class="actions">
-          <button class="mic" id="micBtn" title="按住说话">🎙️</button>
-          <button class="primary" id="sendBtn">生成</button>
-          <button class="ghost" id="clearBtn">清空</button>
-        </div>
-        <div class="progress" id="progress" hidden><div id="progressBar"></div></div>
-        <div class="reply" id="reply"></div>
-        <div class="hint">
-          支持三类：① 给标题和四组数据 → 柱状图增长视频；② 描述画面 → 一张静态图片；③ 给一个有人物、有情节的故事 → 分镜漫画短片。
-        </div>
-      </section>
-
-      <section class="card">
-        <h2>生成结果</h2>
-        <div class="result" id="result">
-          <div class="hint">还没有生成内容。先在左侧输入需求，或点击麦克风说话。</div>
-        </div>
-      </section>
     </div>
-  </div>
+    <div class="chips" id="chips">
+      <button class="chip">衣服 90、食品 210、数码 160、美妆 300，做个销量对比视频</button>
+      <button class="chip">Q1 120、Q2 260、Q3 420、Q4 680，销售额增长动画</button>
+      <button class="chip">画一张雾气朦胧、阳光穿过竹叶的竹林图片</button>
+      <button class="chip">编一个年轻人在竹林偶遇灵狐的三幕分镜短片</button>
+      <button class="chip">知识库里都有哪些内容？</button>
+    </div>
+    <div class="input-bar">
+      <button class="mic-btn" id="micBtn" title="点击说话，再次点击停止" aria-label="语音输入">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+          <path d="M5 10a7 7 0 0 0 14 0"></path>
+          <line x1="12" y1="19" x2="12" y2="22"></line>
+        </svg>
+      </button>
+      <input id="input" type="text" placeholder="输入标题和四组数据，例如：衣服 90、食品 210、数码 160、美妆 300" />
+      <button class="send-btn" id="sendBtn">发送</button>
+    </div>
+  </section>
 
-  <script>
-    const $ = (id) => document.getElementById(id);
-    const promptEl = $('prompt');
-    const replyEl = $('reply');
-    const resultEl = $('result');
-    const sendBtn = $('sendBtn');
-    const clearBtn = $('clearBtn');
-    const micBtn = $('micBtn');
-    const progress = $('progress');
-    const progressBar = $('progressBar');
-    const statusDot = $('statusDot');
-    const statusText = $('statusText');
+  <section class="video-col">
+    <h2>生成的内容</h2>
+    <div class="video-wrap" id="videoWrap">
+      <div class="video-placeholder">视频会在这里播放 📺</div>
+    </div>
+    <div class="spec" id="specPanel" hidden>
+      <div class="spec-title" id="specTitle"></div>
+      <div id="specRows"></div>
+    </div>
+    <div class="kb-panel">
+      <h2>知识库</h2>
+      <div class="kb-list" id="kbList"></div>
+      <form class="kb-form" id="kbForm">
+        <input id="kbTitle" type="text" placeholder="标题，如：退款政策" maxlength="60" />
+        <textarea id="kbContent" placeholder="正文内容，问答时会依据这段资料回答"></textarea>
+        <input id="kbTags" type="text" placeholder="标签，用逗号分隔，如：售后, 政策" />
+        <button type="submit" class="send-btn">添加条目</button>
+      </form>
+    </div>
+  </section>
+</main>
 
-    const EXAMPLES = [
-      '第一季度销售额 120 万，第二季度 260 万，第三季度 420 万，第四季度 680 万',
-      '画一张清晨薄雾中的翠竹林，阳光穿过竹叶',
-      '画一只银白色长发、穿浅色外套的少年站在山顶看云海',
-      '讲一个清冷少年在奇幻森林里偶遇发光灵狐的分镜短片'
-    ];
+<script>
+  const messagesEl = document.getElementById('messages');
+  const inputEl = document.getElementById('input');
+  const sendBtn = document.getElementById('sendBtn');
+  const micBtn = document.getElementById('micBtn');
+  const voiceToggle = document.getElementById('voiceToggle');
+  const videoWrap = document.getElementById('videoWrap');
+  const specPanel = document.getElementById('specPanel');
+  const specTitle = document.getElementById('specTitle');
+  const specRows = document.getElementById('specRows');
+  const kbList = document.getElementById('kbList');
+  const kbForm = document.getElementById('kbForm');
 
-    const exBox = $('examples');
-    EXAMPLES.forEach((t) => {
-      const b = document.createElement('button');
-      b.textContent = t.length > 18 ? t.slice(0, 18) + '…' : t;
-      b.onclick = () => { promptEl.value = t; promptEl.focus(); };
-      exBox.appendChild(b);
-    });
+  let recording = false;
+  let mediaRecorder = null;
+  let chunks = [];
 
-    let busy = false;
-    let mediaRecorder = null;
-    let audioChunks = [];
+  function addMessage(role, text, opts = {}) {
+    const msg = document.createElement('div');
+    msg.className = 'msg ' + role;
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble' + (opts.status ? ' status' : '') + (opts.error ? ' error' : '');
+    bubble.textContent = text;
+    msg.appendChild(bubble);
+    messagesEl.appendChild(msg);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return bubble;
+  }
 
-    const setStatus = (ok, offline) => {
-      statusDot.className = 'dot' + (ok ? ' on' : '');
-      statusText.textContent = ok ? (offline ? '在线（离线模式）' : '在线') : '离线';
-    };
+  function updateMessage(bubble, text, opts = {}) {
+    bubble.textContent = text;
+    bubble.classList.toggle('status', !!opts.status);
+    bubble.classList.toggle('error', !!opts.error);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
 
-    const pollHealth = async () => {
-      try {
-        const r = await fetch('/api/health');
-        const j = await r.json();
-        setStatus(j.ok, j.offline);
-      } catch {
-        setStatus(false);
-      }
-    };
-    pollHealth();
-    setInterval(pollHealth, 15000);
+  function showVideo(videoUrl, spec) {
+    videoWrap.innerHTML = '';
+    const video = document.createElement('video');
+    // 加时间戳避免浏览器缓存上一条视频，保证每次都加载新片
+    video.src = videoUrl + (videoUrl.includes('?') ? '&' : '?') + 'v=' + Date.now();
+    video.controls = true;
+    video.autoplay = true;
+    videoWrap.appendChild(video);
 
-    const setProgress = (p) => {
-      if (p == null) { progress.hidden = true; return; }
-      progress.hidden = false;
-      progressBar.style.width = p + '%';
-    };
+    specTitle.textContent = (spec && spec.title) || '';
+    specRows.innerHTML = '';
+    if (spec && Array.isArray(spec.data) && spec.data.length) {
+      spec.data.forEach((d) => {
+        const row = document.createElement('div');
+        row.className = 'spec-row';
+        row.innerHTML = `<span>${d.label}</span><b>${d.value}</b>`;
+        specRows.appendChild(row);
+      });
+      specPanel.hidden = false;
+    } else {
+      specPanel.hidden = true;
+    }
+  }
 
-    const showVideo = (url, file) => {
-      resultEl.innerHTML = '';
-      const v = document.createElement('video');
-      v.src = url || `/video/${file}`;
-      v.controls = true;
-      v.autoPlay = true;
-      v.loop = false;
-      v.playsInline = true;
-      resultEl.appendChild(v);
-    };
+  function showImage(imageUrl) {
+    videoWrap.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = imageUrl + (imageUrl.includes('?') ? '&' : '?') + 'v=' + Date.now();
+    img.style.width = '100%';
+    img.style.height = '100%';
+    img.style.objectFit = 'contain';
+    videoWrap.appendChild(img);
+    specPanel.hidden = true;
+  }
 
-    const showImage = (url, file) => {
-      resultEl.innerHTML = '';
-      const img = document.createElement('img');
-      img.src = url || `/image/${file}`;
-      img.alt = '生成图片';
-      resultEl.appendChild(img);
-    };
+  const NOVELTY_VOICE = /eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|karen|stephen|alex|alice|fred|arthur/i;
+  function pickZhVoice() {
+    const voices = speechSynthesis.getVoices();
+    const zh = voices.filter((v) => /zh|cmn|chinese/i.test(v.lang || ''));
+    return (
+      zh.find((v) => /tingting|yaoyao|meijia|mei-jia|google 普通话|sinji|lily|tianmei/i.test(v.name)) ||
+      zh.find((v) => !NOVELTY_VOICE.test(v.name)) ||
+      zh[0] ||
+      null
+    );
+  }
 
-    const showComic = (data) => {
-      resultEl.innerHTML = '';
-      if (data.videoUrl) showVideo(data.videoUrl, data.videoFile);
-      if (Array.isArray(data.scenes) && data.scenes.length) {
-        const strip = document.createElement('div');
-        strip.className = 'comic-strip';
-        data.scenes.forEach((sc, i) => {
-          const box = document.createElement('div');
-          box.className = 'scene';
-          const img = document.createElement('img');
-          img.src = sc.imageUrl || `/image/${sc.imageFile}`;
-          img.alt = '分镜 ' + (i + 1);
-          const cap = document.createElement('div');
-          cap.className = 'caption';
-          cap.textContent = (i + 1) + '. ' + (sc.caption || '');
-          box.appendChild(img);
-          box.appendChild(cap);
-          strip.appendChild(box);
-        });
-        resultEl.appendChild(strip);
-      }
-    };
+  function speak(text) {
+    if (!voiceToggle.checked || !('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-CN';
+    const zh = pickZhVoice();
+    if (zh) u.voice = zh;
+    u.rate = 1.0;
+    u.pitch = 1.0;
+    speechSynthesis.speak(u);
+  }
 
-    const renderResult = (data) => {
-      if (!data) return;
-      if (data.kind === 'image') {
-        showImage(data.imageUrl, data.imageFile);
-      } else if (data.kind === 'comic') {
-        showComic(data);
+  async function sendText(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    addMessage('user', trimmed);
+    inputEl.value = '';
+    const status = addMessage('assistant', '正在理解需求…', { status: true });
+
+    try {
+      const resp = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: trimmed }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || '生成失败');
+      if (data.kind === 'kb') {
+        const src = data.sources && data.sources.length ? '\n来源：' + data.sources.join('、') : '';
+        updateMessage(status, data.reply + src);
       } else {
-        showVideo(data.videoUrl, data.videoFile);
+        updateMessage(status, data.reply);
+        if (data.kind === 'image') showImage(data.imageUrl);
+        else if (data.kind === 'comic') showVideo(data.videoUrl, { title: data.title });
+        else if (data.kind !== 'other') showVideo(data.videoUrl, data.spec);
       }
-    };
+      speak(data.reply);
+    } catch (e) {
+      updateMessage(status, '出错了：' + e.message, { error: true });
+    }
+  }
 
-    const send = async () => {
-      const text = promptEl.value.trim();
-      if (!text || busy) return;
-      busy = true;
-      sendBtn.disabled = true;
-      micBtn.disabled = true;
-      replyEl.innerHTML = '正在理解需求…';
-      resultEl.innerHTML = '<div class="hint">生成中，视频渲染可能需要一点时间…</div>';
-      setProgress(15);
-      try {
-        const r = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text }),
+  async function uploadAudio(blob) {
+    const status = addMessage('assistant', '正在识别语音…', { status: true });
+    try {
+      const resp = await fetch('/api/stt', {
+        method: 'POST',
+        headers: { 'X-Audio-Mime': blob.type || 'audio/webm' },
+        body: blob,
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || '语音识别失败');
+      if (!data.text) throw new Error('没有听清，请靠近麦克风再说一次');
+      updateMessage(status, '识别到：' + data.text);
+      await sendText(data.text);
+    } catch (e) {
+      updateMessage(status, '语音识别出错：' + e.message, { error: true });
+    }
+  }
+
+  const MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><line x1="12" y1="19" x2="12" y2="22"></line></svg>';
+  const STOP_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>';
+
+  function setRecording(on) {
+    recording = on;
+    micBtn.classList.toggle('recording', on);
+    micBtn.innerHTML = on ? STOP_SVG : MIC_SVG;
+    micBtn.title = on ? '点击停止录音' : '点击开始录音';
+  }
+
+  micBtn.addEventListener('click', async () => {
+    if (recording) {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      addMessage('assistant', '当前浏览器不支持麦克风录音，请改用文字输入。', { error: true });
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunks = [];
+      const candidates = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/wav'];
+      const mime = candidates.find((t) => MediaRecorder.isTypeSupported(t));
+      mediaRecorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      mediaRecorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        setRecording(false);
+        const blob = new Blob(chunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+        uploadAudio(blob);
+      };
+      mediaRecorder.start();
+      setRecording(true);
+    } catch (e) {
+      addMessage('assistant', '无法访问麦克风：' + e.message, { error: true });
+    }
+  });
+
+  sendBtn.addEventListener('click', () => sendText(inputEl.value));
+  inputEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendText(inputEl.value); });
+  document.querySelectorAll('.chip').forEach((chip) => {
+    chip.addEventListener('click', () => sendText(chip.textContent));
+  });
+
+  // 知识库：列出、新增、删除条目
+  function renderKb(entries) {
+    kbList.innerHTML = '';
+    if (!entries.length) {
+      kbList.innerHTML = '<div class="kb-item-body">还没有条目，先在下方添加。</div>';
+      return;
+    }
+    entries.forEach((e) => {
+      const item = document.createElement('div');
+      item.className = 'kb-item';
+      const head = document.createElement('div');
+      head.className = 'kb-item-head';
+      const title = document.createElement('div');
+      title.className = 'kb-item-title';
+      title.textContent = e.title || '(无标题)';
+      const del = document.createElement('button');
+      del.className = 'kb-del';
+      del.textContent = '删除';
+      del.onclick = async () => {
+        await fetch('/api/kb/' + encodeURIComponent(e.id), { method: 'DELETE' });
+        loadKb();
+      };
+      head.append(title, del);
+      const body = document.createElement('div');
+      body.className = 'kb-item-body';
+      body.textContent = e.content;
+      item.append(head, body);
+      if (e.tags && e.tags.length) {
+        const tags = document.createElement('div');
+        tags.className = 'kb-item-tags';
+        e.tags.forEach((t) => {
+          const tag = document.createElement('span');
+          tag.className = 'kb-tag';
+          tag.textContent = t;
+          tags.appendChild(tag);
         });
-        const data = await r.json();
-        if (!r.ok || data.error) throw new Error(data.error || '请求失败');
-        replyEl.innerHTML = '<strong>' + (data.reply || '已生成') + '</strong>';
-        setProgress(80);
-        if (data.kind === 'other') {
-          resultEl.innerHTML = '<div class="hint">' + (data.reply || '这个需求暂时做不了。') + '</div>';
-        } else {
-          renderResult(data);
-        }
-        setProgress(100);
-      } catch (e) {
-        replyEl.className = 'reply error';
-        replyEl.textContent = '出错了：' + e.message;
-        resultEl.innerHTML = '<div class="hint">请检查服务是否启动、网络是否正常后重试。</div>';
-      } finally {
-        busy = false;
-        sendBtn.disabled = false;
-        micBtn.disabled = false;
-        setTimeout(() => setProgress(null), 600);
+        item.appendChild(tags);
       }
-    };
+      kbList.appendChild(item);
+    });
+  }
 
-    sendBtn.onclick = send;
-    clearBtn.onclick = () => { promptEl.value = ''; replyEl.textContent = ''; resultEl.innerHTML = '<div class="hint">还没有生成内容。</div>'; };
-    promptEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(); });
+  async function loadKb() {
+    try {
+      const resp = await fetch('/api/kb');
+      const data = await resp.json();
+      renderKb(data.entries || []);
+    } catch (e) {
+      kbList.innerHTML = '<div class="kb-item-body">知识库加载失败</div>';
+    }
+  }
 
-    micBtn.onclick = async () => {
-      if (busy) return;
-      if (mediaRecorder && mediaRecorder.state === 'recording') {
-        mediaRecorder.stop();
-        return;
+  kbForm.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const title = document.getElementById('kbTitle').value;
+    const content = document.getElementById('kbContent').value;
+    const tags = document.getElementById('kbTags').value;
+    if (!title.trim() && !content.trim()) return;
+    await fetch('/api/kb', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, content, tags }),
+    });
+    document.getElementById('kbTitle').value = '';
+    document.getElementById('kbContent').value = '';
+    document.getElementById('kbTags').value = '';
+    loadKb();
+  });
+
+  loadKb();
+
+  // 离线模式：云端语音识别不可用，禁用麦克风并提示改用文字。
+  async function initStatus() {
+    try {
+      const resp = await fetch('/api/health');
+      const status = await resp.json();
+      if (status.offline) {
+        micBtn.disabled = true;
+        micBtn.style.opacity = '0.4';
+        micBtn.style.cursor = 'not-allowed';
+        micBtn.title = '离线模式：语音识别暂不可用';
+        addMessage('assistant', '当前为离线模式，语音识别暂不可用，请直接在下方输入框打字。', { status: true });
       }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        mediaRecorder = new MediaRecorder(stream);
-        audioChunks = [];
-        mediaRecorder.ondataavailable = (e) => e.data.size && audioChunks.push(e.data);
-        mediaRecorder.onstop = async () => {
-          micBtn.classList.remove('recording');
-          stream.getTracks().forEach((t) => t.stop());
-          const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType });
-          replyEl.textContent = '语音转写中…';
-          try {
-            const r = await fetch('/api/stt', {
-              method: 'POST',
-              headers: { 'X-Audio-Mime': mediaRecorder.mimeType || 'audio/webm' },
-              body: blob,
-            });
-            const data = await r.json();
-            if (!r.ok || data.error) throw new Error(data.error || '转写失败');
-            promptEl.value = data.text;
-            replyEl.textContent = '识别结果：' + data.text;
-            send();
-          } catch (e) {
-            replyEl.className = 'reply error';
-            replyEl.textContent = '语音识别失败：' + e.message;
-          }
-        };
-        mediaRecorder.start();
-        micBtn.classList.add('recording');
-        replyEl.textContent = '正在录音，再点一次结束…';
-      } catch (e) {
-        replyEl.className = 'reply error';
-        replyEl.textContent = '无法访问麦克风：' + e.message;
-      }
-    };
-  </script>
+    } catch (e) {
+      // 健康检查失败不影响主流程
+    }
+  }
+  initStatus();
+
+  // 预加载语音列表（部分浏览器异步加载）
+  if ('speechSynthesis' in window) {
+    speechSynthesis.getVoices();
+    speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
+  }
+</script>
 </body>
 </html>
