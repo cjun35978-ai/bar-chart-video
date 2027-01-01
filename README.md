@@ -5,8 +5,9 @@
 - **数据柱状图视频**：给标题和四组数据 → 柱状图增长动画。
 - **静态图片**：描述画面 → 一张静态图（FLUX schnell）。
 - **分镜漫画短片**：给有人物、有情节的故事 → LLM 拆 3–5 幕，逐幕出静帧，Remotion 推拉镜头 + 中文字幕拼成 mp4。
+- **知识库问答**：把资料存成本地条目，提问时先本地检索相关条目，再由大模型依据资料回答，不训练模型权重。
 
-链路：文字 / 语音输入 → 意图分类解析 → 出图 / 渲染 → 网页播放。
+链路：文字 / 语音输入 → 意图分类解析 → 出图 / 渲染 / 知识库检索 → 网页播放或作答。
 
 ## 运行
 
@@ -46,15 +47,19 @@ npm run server
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/` | 聊天网页 |
-| POST | `/api/chat` | JSON `{text}` → `{reply, kind, ...}`；kind 为 `chart` / `image` / `comic` / `other` |
+| POST | `/api/chat` | JSON `{text}` → `{reply, kind, ...}`；kind 为 `chart` / `image` / `comic` / `kb` / `other` |
 | POST | `/api/stt` | 录音二进制（header `X-Audio-Mime`）→ `{text}` |
 | GET | `/video/:file` | 播放已渲染的 mp4（支持 Range） |
 | GET | `/image/:file` | 查看已生成的图片 |
+| GET | `/api/kb` | 列出知识库条目 |
+| POST | `/api/kb` | 新增条目 `{title, content, tags}` |
+| DELETE | `/api/kb/:id` | 删除条目 |
 | GET | `/api/health` | 健康检查 |
 
 ## 链路与文件
 
-- `server/llm.mjs`：Workers AI 意图分类与解析。主模型 `@cf/openai/gpt-oss-120b`，备用 `@cf/meta/llama-3.1-8b-instruct`；解析失败时从指令中提取数字兜底。
+- `server/llm.mjs`：Workers AI 意图分类与解析；`answerFromContext` 仅依据知识库资料作答。主模型 `@cf/openai/gpt-oss-120b`，备用 `@cf/meta/llama-3.1-8b-instruct`；解析失败时从指令中提取数字兜底。
+- `server/kb.mjs`：本地知识库，条目存 `data/knowledge.json`（已 gitignore），中文二元分词 + 词频余弦检索；内置 3 条示例条目，支持增删查。
 - `server/voice.mjs`：Whisper `@cf/openai/whisper` 语音转文字。
 - `server/image.mjs`：文生图 `@cf/black-forest-labs/flux-1-schnell`，base64 存盘到 `out/`。
 - `server/comic.mjs`：分镜编排，提示词净化（未成年表述替换为 young adult，追加健康风格后缀），逐幕出图与友好报错。
