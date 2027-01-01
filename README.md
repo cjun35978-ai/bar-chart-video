@@ -7,6 +7,7 @@
 - **分镜漫画短片**：给有人物、有情节的故事 → LLM 拆 3–5 幕，逐幕出静帧，Remotion 推拉镜头 + 中文字幕拼成 mp4。
 - **编程代码助手**：描述编程需求（脚本、网页、函数、算法等）→ 大模型生成可复制的源码，按语言展示在代码卡片；云端额度不可用时回退到内置示例。
 - **知识库问答**：把资料存成本地条目，提问时先本地检索相关条目，再由大模型依据资料回答，不训练模型权重。
+- **本地剪辑台（离线可用，不依赖云端模型）**：上传本地视频 / 图片，调整顺序、逐条加字幕、设时长、选淡入淡出或硬切，Remotion 拼成 mp4 成片。
 - **屏幕跟随小球**：页面任意位置点击后，发光小球平滑移动到点击坐标。
 
 链路：文字 / 语音输入 → 意图分类解析 → 出图 / 渲染 / 知识库检索 → 网页播放或作答。
@@ -56,6 +57,9 @@ npm run server
 | GET | `/api/kb` | 列出知识库条目 |
 | POST | `/api/kb` | 新增条目 `{title, content, tags}` |
 | DELETE | `/api/kb/:id` | 删除条目 |
+| POST | `/api/clips/upload` | 上传素材 `{name, mime, data(base64)}` → `{url, file, name, type}` |
+| POST | `/api/clips/render` | 按序拼接成片 `{title, transition, items[]}` → `{videoUrl, videoFile}` |
+| GET | `/uploads/:file` | 访问已上传的素材（支持 Range） |
 | GET | `/api/health` | 健康检查 |
 
 ## 链路与文件
@@ -66,10 +70,12 @@ npm run server
 - `server/image.mjs`：文生图 `@cf/black-forest-labs/flux-1-schnell`，base64 存盘到 `out/`。
 - `server/comic.mjs`：分镜编排，提示词净化（未成年表述替换为 young adult，追加健康风格后缀），逐幕出图与友好报错。
 - `server/render.mjs`：Remotion 打包缓存 + 串行渲染；柱状图输出 `out/gen-<时间戳>.mp4`，分镜短片输出 `out/gen-story-<时间戳>.mp4`。
+- `server/clip.mjs`：本地素材上传存盘（`out/uploads/`，gitignore），`renderClips` 调用 Remotion `ClipEditor` 合成成片，输出 `out/clip-<时间戳>.mp4`。
 - `server.mjs`：内置 http 服务，路由、静态资源、视频 / 图片响应、渲染队列。
-- `public/index.html`：聊天界面、录音采集、四类结果分派展示（视频 / 图片 / 分镜短片 / 代码卡片）、知识库面板与屏幕跟随小球。
+- `public/index.html`：聊天界面、录音采集、四类结果分派展示（视频 / 图片 / 分镜短片 / 代码卡片）、本地剪辑台（素材列表、字幕、时长、转场）、知识库面板与屏幕跟随小球。
 - `src/BarChartGrowth.tsx`：柱状图增长动画组件。
 - `src/StoryboardComic.tsx`：分镜短片组件，推拉镜头 + 字幕 + 标题条，时长按场景数动态计算。
+- `src/ClipEditor.tsx`：本地剪辑成片组件，按序播放视频 / 图片，逐条字幕、标题条与淡入淡出，时长按素材动态计算。
 - `src/Root.tsx`：注册 Remotion 合成。
 
 ## 质量约定
