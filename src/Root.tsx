@@ -1,6 +1,7 @@
 import { Composition, CalculateMetadataFunction } from "remotion";
 import { BarChartGrowth } from "./BarChartGrowth";
 import { StoryboardComic, FRAMES_PER_SCENE } from "./StoryboardComic";
+import { ClipEditor, totalFramesOf, ClipItem } from "./ClipEditor";
 
 const defaultData = [
   { label: "Q1", value: 120 },
@@ -16,6 +17,16 @@ type ComicProps = {
 
 const comicMetadata: CalculateMetadataFunction<ComicProps> = ({ props }) => ({
   durationInFrames: Math.max(1, props.scenes?.length || 1) * FRAMES_PER_SCENE,
+});
+
+type ClipProps = {
+  title: string;
+  transition: "none" | "fade";
+  items: ClipItem[];
+};
+
+const clipMetadata: CalculateMetadataFunction<ClipProps> = ({ props }) => ({
+  durationInFrames: totalFramesOf(props.items || []),
 });
 
 export const RemotionRoot: React.FC = () => {
@@ -43,6 +54,19 @@ export const RemotionRoot: React.FC = () => {
         defaultProps={{
           title: "分镜短片",
           scenes: [{ caption: "场景一", imageUrl: "" }],
+        }}
+      />
+      <Composition
+        id="ClipEditor"
+        component={ClipEditor}
+        calculateMetadata={clipMetadata}
+        fps={30}
+        width={1280}
+        height={720}
+        defaultProps={{
+          title: "剪辑成片",
+          transition: "fade",
+          items: [{ type: "image", src: "", caption: "", durationSec: 3 }],
         }}
       />
     </>

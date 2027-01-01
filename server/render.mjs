@@ -5,7 +5,7 @@ import fs from 'fs';
 
 let serveUrlPromise = null;
 
-const getServeUrl = () => {
+export const getServeUrl = () => {
   if (!serveUrlPromise) {
     serveUrlPromise = bundle({
       entryPoint: path.resolve('src/index.ts'),
