@@ -4,7 +4,9 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { callLlm } from './server/llm.mjs';
 import { transcribe } from './server/voice.mjs';
-import { renderSpec } from './server/render.mjs';
+import { renderSpec, renderComic } from './server/render.mjs';
+import { generateImage } from './server/image.mjs';
+import { generateComicImages } from './server/comic.mjs';
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -24,6 +26,8 @@ const MIME = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.mp4': 'video/mp4',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
 };
@@ -56,8 +60,8 @@ const sendJson = (res, status, obj) => {
 
 // 渲染串行队列，避免并发渲染抢占 Chrome / CPU
 let renderChain = Promise.resolve();
-const enqueueRender = (spec) => {
-  const run = renderChain.then(() => renderSpec(spec));
+const enqueueRender = (job) => {
+  const run = renderChain.then(() => job());
   renderChain = run.catch(() => {});
   return run;
 };
@@ -94,6 +98,17 @@ const serveVideo = (req, res, name) => {
   fs.createReadStream(filePath).pipe(res);
 };
 
+const serveImage = (req, res, name) => {
+  const safeName = path.basename(name);
+  const filePath = path.join(OUT_DIR, safeName);
+  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    return sendJson(res, 404, { error: '图片不存在' });
+  }
+  const stat = fs.statSync(filePath);
+  res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': stat.size });
+  fs.createReadStream(filePath).pipe(res);
+};
+
 const serveStatic = (res, urlPath) => {
   const rel = urlPath === '/' ? 'index.html' : decodeURIComponent(urlPath.slice(1));
   const filePath = path.join(PUBLIC_DIR, path.basename(rel));
@@ -116,13 +131,14 @@ const server = http.createServer(async (req, res) => {
       const given = Buffer.from(String(key), 'utf8');
       const ok = given.length === expected.length && crypto.timingSafeEqual(given, expected);
       if (!ok) {
-        res.writeHead(401, {'Content-Type': 'text/plain; charset=utf-8'});
+        res.writeHead(401, { 'Content-Type': 'text/plain; charset=utf-8' });
         return res.end('需要访问密码');
       }
     }
 
     if (req.method === 'GET' && p === '/api/health') {
-      return sendJson(res, 200, { ok: true });
+      const offline = !process.env.CLOUDFLARE_API_TOKEN || !process.env.CLOUDFLARE_ACCOUNT_ID;
+      return sendJson(res, 200, { ok: true, offline });
     }
 
     if (req.method === 'POST' && p === '/api/chat') {
@@ -131,12 +147,38 @@ const server = http.createServer(async (req, res) => {
       const text = String(parsed.text || '').trim();
       if (!text) return sendJson(res, 400, { error: '请输入或说出你的需求' });
 
-      const { reply, spec } = await callLlm(text);
-      const output = await enqueueRender(spec);
+      const result = await callLlm(text);
+      if (result.kind === 'other') {
+        return sendJson(res, 200, { reply: result.reply, kind: 'other' });
+      }
+      if (result.kind === 'image') {
+        const img = await generateImage(result.imagePrompt);
+        return sendJson(res, 200, {
+          reply: result.reply,
+          kind: 'image',
+          imageUrl: img.imageUrl,
+          imageFile: img.file,
+        });
+      }
+      if (result.kind === 'comic') {
+        const comic = await generateComicImages(result.comic);
+        const output = await enqueueRender(() => renderComic(comic));
+        const fileName = path.basename(output);
+        return sendJson(res, 200, {
+          reply: result.reply,
+          kind: 'comic',
+          title: comic.title,
+          videoUrl: `/video/${fileName}`,
+          videoFile: fileName,
+          scenes: comic.scenes,
+        });
+      }
+      const output = await enqueueRender(() => renderSpec(result.spec));
       const fileName = path.basename(output);
       return sendJson(res, 200, {
-        reply,
-        spec,
+        reply: result.reply,
+        kind: 'chart',
+        spec: result.spec,
         videoUrl: `/video/${fileName}`,
         videoFile: fileName,
       });
@@ -148,6 +190,10 @@ const server = http.createServer(async (req, res) => {
       const mime = req.headers['x-audio-mime'] || 'audio/webm';
       const text = await transcribe(audio, mime);
       return sendJson(res, 200, { text });
+    }
+
+    if (req.method === 'GET' && p.startsWith('/image/')) {
+      return serveImage(req, res, p.slice('/image/'.length));
     }
 
     if (req.method === 'GET' && p.startsWith('/video/')) {
