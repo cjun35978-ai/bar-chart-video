@@ -133,6 +133,33 @@
   .kb-form textarea { resize: vertical; min-height: 54px; }
   .kb-form .send-btn { align-self: flex-start; padding: 9px 16px; }
 
+  .code-card {
+    width: 100%; height: 100%; display: flex; flex-direction: column; background: #050810;
+    border-radius: 14px; overflow: hidden; border: 1px solid var(--border);
+  }
+  .code-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .code-lang { font-size: 13px; color: var(--accent); font-weight: 600; letter-spacing: .5px; }
+  .code-copy {
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text-dim);
+    border-radius: 8px; padding: 5px 12px; font-size: 12px; cursor: pointer;
+  }
+  .code-copy:hover { color: var(--text); border-color: var(--accent); }
+  .code-copy.copied { color: #34d399; border-color: #34d399; }
+  .code-body { flex: 1; overflow: auto; padding: 14px; }
+  .code-body pre { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.6; color: #dbe7ff; }
+  .code-body pre code { white-space: pre; }
+
+  #follower {
+    position: fixed; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #7dd3fc, #2563eb);
+    box-shadow: 0 0 16px rgba(56,189,248,.8); pointer-events: none; z-index: 9999;
+    transition: transform .5s cubic-bezier(.22,1,.36,1);
+  }
+  #follower::after {
+    content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; border-radius: 50%;
+    background: #fff; transform: translate(-50%, -50%);
+  }
+
   @media (max-width: 900px) {
     main { grid-template-columns: 1fr; }
     .video-col { min-height: 300px; }
@@ -140,6 +167,7 @@
 </style>
 </head>
 <body>
+<div id="follower"></div>
 <header>
   <h1>📊 数据<span>柱状图视频</span></h1>
   <label class="voice-toggle">
@@ -159,6 +187,9 @@
       <button class="chip">Q1 120、Q2 260、Q3 420、Q4 680，销售额增长动画</button>
       <button class="chip">画一张雾气朦胧、阳光穿过竹叶的竹林图片</button>
       <button class="chip">编一个年轻人在竹林偶遇灵狐的三幕分镜短片</button>
+      <button class="chip">写一个点击按钮切换深浅色的 HTML 网页</button>
+      <button class="chip">写一个 Python 九九乘法表脚本</button>
+      <button class="chip">写一段 JavaScript 防抖函数</button>
       <button class="chip">知识库里都有哪些内容？</button>
     </div>
     <div class="input-bar">
@@ -267,6 +298,41 @@
     specPanel.hidden = true;
   }
 
+  function showCode(lang, code) {
+    videoWrap.innerHTML = '';
+    const card = document.createElement('div');
+    card.className = 'code-card';
+    const head = document.createElement('div');
+    head.className = 'code-head';
+    const tag = document.createElement('span');
+    tag.className = 'code-lang';
+    tag.textContent = lang || 'code';
+    const copy = document.createElement('button');
+    copy.className = 'code-copy';
+    copy.textContent = '复制';
+    head.append(tag, copy);
+    const body = document.createElement('div');
+    body.className = 'code-body';
+    const pre = document.createElement('pre');
+    const codeEl = document.createElement('code');
+    codeEl.textContent = code || '';
+    pre.appendChild(codeEl);
+    body.appendChild(pre);
+    card.append(head, body);
+    videoWrap.appendChild(card);
+    specPanel.hidden = true;
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(code || '');
+        copy.textContent = '已复制';
+        copy.classList.add('copied');
+        setTimeout(() => { copy.textContent = '复制'; copy.classList.remove('copied'); }, 1500);
+      } catch {
+        copy.textContent = '复制失败';
+      }
+    };
+  }
+
   const NOVELTY_VOICE = /eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|karen|stephen|alex|alice|fred|arthur/i;
   function pickZhVoice() {
     const voices = speechSynthesis.getVoices();
@@ -313,6 +379,7 @@
         updateMessage(status, data.reply);
         if (data.kind === 'image') showImage(data.imageUrl);
         else if (data.kind === 'comic') showVideo(data.videoUrl, { title: data.title });
+        else if (data.kind === 'code') showCode(data.lang, data.code);
         else if (data.kind !== 'other') showVideo(data.videoUrl, data.spec);
       }
       speak(data.reply);
@@ -454,6 +521,14 @@
   });
 
   loadKb();
+
+  // 屏幕跟随：点击页面任意位置，小球平滑移动到该处
+  const follower = document.getElementById('follower');
+  function moveFollower(x, y) {
+    follower.style.transform = `translate(${x - 14}px, ${y - 14}px)`;
+  }
+  moveFollower(window.innerWidth / 2, window.innerHeight / 2);
+  document.addEventListener('pointerdown', (e) => moveFollower(e.clientX, e.clientY));
 
   // 离线模式：云端语音识别不可用，禁用麦克风并提示改用文字。
   async function initStatus() {
