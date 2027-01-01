@@ -5,7 +5,13 @@
 
 ## 运行
 
-前置：Node 20+，`.env` 中已配置：
+前置：Node 20+。安装依赖：
+
+```bash
+npm install
+```
+
+把 `.env.example` 复制为 `.env` 并填入 Cloudflare 凭证：
 
 ```
 CLOUDFLARE_API_TOKEN=...
