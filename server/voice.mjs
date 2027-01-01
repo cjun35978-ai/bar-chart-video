@@ -27,7 +27,7 @@ const buildMultipart = (fields, fileField, fileName, mime, fileBuffer) => {
 export const transcribe = async (audioBuffer, mime = 'audio/webm') => {
   const token = process.env.CLOUDFLARE_API_TOKEN;
   const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-  if (!token || !account) throw new Error('缺少 Cloudflare 凭证');
+  if (!token || !account) throw new Error('语音识别需要云端凭证，当前离线模式请改用文字输入');
 
   const ext = mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : 'webm';
   const { boundary, body } = buildMultipart(
