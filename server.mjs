@@ -2,7 +2,7 @@ import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
-import { callLlm, answerFromContext } from './server/llm.mjs';
+import { callLlm, answerFromContext, writeCode, localCode } from './server/llm.mjs';
 import { transcribe } from './server/voice.mjs';
 import { renderSpec, renderComic } from './server/render.mjs';
 import { generateImage } from './server/image.mjs';
@@ -165,6 +165,15 @@ const server = http.createServer(async (req, res) => {
           }
         }
         return sendJson(res, 200, { reply: result.reply, kind: 'other' });
+      }
+      if (result.kind === 'code') {
+        const generated = result.code ? result : (await writeCode(text)) || localCode(text);
+        return sendJson(res, 200, {
+          reply: generated.reply,
+          kind: 'code',
+          lang: generated.lang,
+          code: generated.code,
+        });
       }
       if (result.kind === 'image') {
         const img = await generateImage(result.imagePrompt);
