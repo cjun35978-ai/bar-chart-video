@@ -1,11 +1,13 @@
 # 语音视频助手（柱状图 / 图片 / 分镜短片）
 
-在 Remotion 柱状图机器人基础上，增加了网页聊天界面与语音对话能力，支持三类创作：
+在 Remotion 柱状图机器人基础上，增加了网页聊天界面与语音对话能力，支持五类创作：
 
 - **数据柱状图视频**：给标题和四组数据 → 柱状图增长动画。
 - **静态图片**：描述画面 → 一张静态图（FLUX schnell）。
 - **分镜漫画短片**：给有人物、有情节的故事 → LLM 拆 3–5 幕，逐幕出静帧，Remotion 推拉镜头 + 中文字幕拼成 mp4。
+- **编程代码助手**：描述编程需求（脚本、网页、函数、算法等）→ 大模型生成可复制的源码，按语言展示在代码卡片；云端额度不可用时回退到内置示例。
 - **知识库问答**：把资料存成本地条目，提问时先本地检索相关条目，再由大模型依据资料回答，不训练模型权重。
+- **屏幕跟随小球**：页面任意位置点击后，发光小球平滑移动到点击坐标。
 
 链路：文字 / 语音输入 → 意图分类解析 → 出图 / 渲染 / 知识库检索 → 网页播放或作答。
 
@@ -47,7 +49,7 @@ npm run server
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/` | 聊天网页 |
-| POST | `/api/chat` | JSON `{text}` → `{reply, kind, ...}`；kind 为 `chart` / `image` / `comic` / `kb` / `other` |
+| POST | `/api/chat` | JSON `{text}` → `{reply, kind, ...}`；kind 为 `chart` / `image` / `comic` / `code` / `kb` / `other` |
 | POST | `/api/stt` | 录音二进制（header `X-Audio-Mime`）→ `{text}` |
 | GET | `/video/:file` | 播放已渲染的 mp4（支持 Range） |
 | GET | `/image/:file` | 查看已生成的图片 |
@@ -58,14 +60,14 @@ npm run server
 
 ## 链路与文件
 
-- `server/llm.mjs`：Workers AI 意图分类与解析；`answerFromContext` 仅依据知识库资料作答。主模型 `@cf/openai/gpt-oss-120b`，备用 `@cf/meta/llama-3.1-8b-instruct`；解析失败时从指令中提取数字兜底。
+- `server/llm.mjs`：Workers AI 意图分类与解析；`answerFromContext` 仅依据知识库资料作答；`writeCode` 生成代码，`localCode` 在云端不可用时提供内置示例。主模型 `@cf/openai/gpt-oss-120b`，备用 `@cf/meta/llama-3.1-8b-instruct`；解析失败时从指令中提取数字兜底。
 - `server/kb.mjs`：本地知识库，条目存 `data/knowledge.json`（已 gitignore），中文二元分词 + 词频余弦检索；内置 3 条示例条目，支持增删查。
 - `server/voice.mjs`：Whisper `@cf/openai/whisper` 语音转文字。
 - `server/image.mjs`：文生图 `@cf/black-forest-labs/flux-1-schnell`，base64 存盘到 `out/`。
 - `server/comic.mjs`：分镜编排，提示词净化（未成年表述替换为 young adult，追加健康风格后缀），逐幕出图与友好报错。
 - `server/render.mjs`：Remotion 打包缓存 + 串行渲染；柱状图输出 `out/gen-<时间戳>.mp4`，分镜短片输出 `out/gen-story-<时间戳>.mp4`。
 - `server.mjs`：内置 http 服务，路由、静态资源、视频 / 图片响应、渲染队列。
-- `public/index.html`：聊天界面、录音采集、三类结果分派展示。
+- `public/index.html`：聊天界面、录音采集、四类结果分派展示（视频 / 图片 / 分镜短片 / 代码卡片）、知识库面板与屏幕跟随小球。
 - `src/BarChartGrowth.tsx`：柱状图增长动画组件。
 - `src/StoryboardComic.tsx`：分镜短片组件，推拉镜头 + 字幕 + 标题条，时长按场景数动态计算。
 - `src/Root.tsx`：注册 Remotion 合成。
