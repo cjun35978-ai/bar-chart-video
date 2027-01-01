@@ -8,6 +8,7 @@ import { renderSpec, renderComic } from './server/render.mjs';
 import { generateImage } from './server/image.mjs';
 import { generateComicImages } from './server/comic.mjs';
 import { listEntries, addEntry, removeEntry, search } from './server/kb.mjs';
+import { saveUpload, renderClips } from './server/clip.mjs';
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -121,6 +122,35 @@ const serveStatic = (res, urlPath) => {
   fs.createReadStream(filePath).pipe(res);
 };
 
+const serveUpload = (req, res, name) => {
+  const safeName = path.basename(name);
+  const filePath = path.join(OUT_DIR, 'uploads', safeName);
+  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    return sendJson(res, 404, { error: '素材不存在' });
+  }
+  const stat = fs.statSync(filePath);
+  const ext = path.extname(filePath).toLowerCase();
+  const type = MIME[ext] || (ext === '.webp' ? 'image/webp' : 'application/octet-stream');
+  const range = req.headers.range;
+  if (range) {
+    const m = /bytes=(\d*)-(\d*)/.exec(range);
+    let start = m?.[1] ? Number(m[1]) : 0;
+    let end = m?.[2] ? Number(m[2]) : stat.size - 1;
+    if (Number.isNaN(start)) start = 0;
+    if (Number.isNaN(end) || end >= stat.size) end = stat.size - 1;
+    res.writeHead(206, {
+      'Content-Type': type,
+      'Content-Length': end - start + 1,
+      'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+      'Accept-Ranges': 'bytes',
+    });
+    fs.createReadStream(filePath, { start, end }).pipe(res);
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': type, 'Content-Length': stat.size, 'Accept-Ranges': 'bytes' });
+  fs.createReadStream(filePath).pipe(res);
+};
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const p = url.pathname;
@@ -208,6 +238,37 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (req.method === 'POST' && p === '/api/clips/upload') {
+      const body = await readBody(req, 60 * 1024 * 1024);
+      const parsed = JSON.parse(body.toString('utf8') || '{}');
+      const { name, mime, data } = parsed;
+      if (!name || !data) return sendJson(res, 400, { error: '缺少素材数据' });
+      const buffer = Buffer.from(String(data), 'base64');
+      const saved = saveUpload(buffer, String(name), String(mime || ''));
+      return sendJson(res, 200, saved);
+    }
+
+    if (req.method === 'POST' && p === '/api/clips/render') {
+      const body = await readBody(req);
+      const parsed = JSON.parse(body.toString('utf8') || '{}');
+      const items = Array.isArray(parsed.items) ? parsed.items : [];
+      if (!items.length) return sendJson(res, 400, { error: '请先添加至少一个素材' });
+      const clean = items.map((it) => ({
+        type: it.type === 'video' ? 'video' : 'image',
+        src: String(it.src || ''),
+        caption: String(it.caption || ''),
+        durationSec: Number(it.durationSec) || (it.type === 'video' ? 5 : 3),
+      })).filter((it) => it.src);
+      if (!clean.length) return sendJson(res, 400, { error: '素材地址无效' });
+      const output = await enqueueRender(() => renderClips({ title: parsed.title, transition: parsed.transition, items: clean }));
+      const fileName = path.basename(output);
+      return sendJson(res, 200, {
+        kind: 'clip',
+        videoUrl: `/video/${fileName}`,
+        videoFile: fileName,
+      });
+    }
+
     if (req.method === 'POST' && p === '/api/stt') {
       const audio = await readBody(req);
       if (!audio.length) return sendJson(res, 400, { error: '未收到录音' });
@@ -239,6 +300,10 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET' && p.startsWith('/video/')) {
       return serveVideo(req, res, p.slice('/video/'.length));
+    }
+
+    if (req.method === 'GET' && p.startsWith('/uploads/')) {
+      return serveUpload(req, res, p.slice('/uploads/'.length));
     }
 
     if (req.method === 'GET') {
