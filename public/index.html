@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>语音视频助手</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #131a2e;
+    --panel-2: #1a2340;
+    --border: rgba(255, 255, 255, 0.08);
+    --text: #e8edf7;
+    --text-dim: #9aa7c4;
+    --accent: #38bdf8;
+    --accent-2: #2563eb;
+    --user-bubble: #2563eb;
+    --assistant-bubble: #1c2745;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 22px; border-bottom: 1px solid var(--border);
+  }
+  header h1 { font-size: 18px; font-weight: 700; }
+  header h1 span { color: var(--accent); }
+  .voice-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); }
+  .voice-toggle input { accent-color: var(--accent); }
+
+  main {
+    flex: 1; display: grid; grid-template-columns: 1fr 430px; gap: 16px;
+    padding: 16px 22px; min-height: 0;
+  }
+  .chat-col { display: flex; flex-direction: column; min-height: 0; gap: 12px; }
+
+  .messages {
+    flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
+    padding: 6px 4px;
+  }
+  .msg { display: flex; max-width: 78%; }
+  .msg.user { align-self: flex-end; }
+  .msg.assistant { align-self: flex-start; }
+  .bubble {
+    padding: 12px 15px; border-radius: 16px; line-height: 1.55; font-size: 15px;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .msg.user .bubble { background: var(--user-bubble); border-bottom-right-radius: 6px; }
+  .msg.assistant .bubble { background: var(--assistant-bubble); border-bottom-left-radius: 6px; }
+  .bubble.status { color: var(--text-dim); font-style: italic; }
+  .bubble.error { color: #fca5a5; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text-dim);
+    border-radius: 999px; padding: 7px 13px; font-size: 13px; cursor: pointer;
+  }
+  .chip:hover { color: var(--text); border-color: var(--accent); }
+
+  .input-bar {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 18px;
+    padding: 10px 12px;
+  }
+  .mic-btn {
+    width: 44px; height: 44px; border-radius: 50%; border: none; cursor: pointer;
+    background: var(--panel-2); color: var(--text); font-size: 20px; flex: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .mic-btn.recording { background: #dc2626; animation: pulse 1.2s infinite; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.5); }
+    70% { box-shadow: 0 0 0 14px rgba(220, 38, 38, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+  }
+  #input {
+    flex: 1; background: transparent; border: none; outline: none; color: var(--text);
+    font-size: 15px; padding: 8px 6px;
+  }
+  #input::placeholder { color: var(--text-dim); }
+  .send-btn {
+    border: none; border-radius: 14px; padding: 11px 18px; font-size: 15px; cursor: pointer;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; font-weight: 600;
+  }
+  .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .video-col {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 20px;
+    display: flex; flex-direction: column; padding: 16px; min-height: 0;
+  }
+  .video-col h2 { font-size: 15px; color: var(--text-dim); margin-bottom: 12px; font-weight: 600; }
+  .video-wrap {
+    flex: 1; min-height: 260px; border-radius: 14px; overflow: hidden; background: #050810;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .video-wrap video { width: 100%; height: 100%; object-fit: contain; }
+  .video-placeholder { color: var(--text-dim); font-size: 14px; text-align: center; padding: 20px; }
+  .spec { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .spec-title { font-size: 16px; font-weight: 700; }
+  .spec-row { display: flex; justify-content: space-between; font-size: 14px; color: var(--text-dim); }
+  .spec-row b { color: var(--text); }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+    .video-col { min-height: 300px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎙️ 语音<span>视频助手</span></h1>
+  <label class="voice-toggle">
+    <input type="checkbox" id="voiceToggle" checked /> 语音播报回复
+  </label>
+</header>
+
+<main>
+  <section class="chat-col">
+    <div class="messages" id="messages">
+      <div class="msg assistant">
+        <div class="bubble">你好，点麦克风直接说需求，或在下方输入文字，我会理解后自动生成柱状图增长动画视频。</div>
+      </div>
+    </div>
+    <div class="chips" id="chips">
+      <button class="chip">生成 Q1 到 Q4 销售额增长，分别 120、260、420、680</button>
+      <button class="chip">做一个四季度用户量增长柱状图动画</button>
+      <button class="chip">营收增长视频：Q1 80、Q2 190、Q3 360、Q4 520</button>
+    </div>
+    <div class="input-bar">
+      <button class="mic-btn" id="micBtn" title="按住说话 / 点击停止">🎤</button>
+      <input id="input" type="text" placeholder="说清楚标题和四个季度数据，例如：Q1 120，Q2 260，Q3 420，Q4 680" />
+      <button class="send-btn" id="sendBtn">发送</button>
+    </div>
+  </section>
+
+  <section class="video-col">
+    <h2>生成的视频</h2>
+    <div class="video-wrap" id="videoWrap">
+      <div class="video-placeholder">视频会在这里播放 📺</div>
+    </div>
+    <div class="spec" id="specPanel" hidden>
+      <div class="spec-title" id="specTitle"></div>
+      <div id="specRows"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+  const messagesEl = document.getElementById('messages');
+  const inputEl = document.getElementById('input');
+  const sendBtn = document.getElementById('sendBtn');
+  const micBtn = document.getElementById('micBtn');
+  const voiceToggle = document.getElementById('voiceToggle');
+  const videoWrap = document.getElementById('videoWrap');
+  const specPanel = document.getElementById('specPanel');
+  const specTitle = document.getElementById('specTitle');
+  const specRows = document.getElementById('specRows');
+
+  let recording = false;
+  let mediaRecorder = null;
+  let chunks = [];
+
+  function addMessage(role, text, opts = {}) {
+    const msg = document.createElement('div');
+    msg.className = 'msg ' + role;
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble' + (opts.status ? ' status' : '') + (opts.error ? ' error' : '');
+    bubble.textContent = text;
+    msg.appendChild(bubble);
+    messagesEl.appendChild(msg);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return bubble;
+  }
+
+  function updateMessage(bubble, text, opts = {}) {
+    bubble.textContent = text;
+    bubble.classList.toggle('status', !!opts.status);
+    bubble.classList.toggle('error', !!opts.error);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function showVideo(videoUrl, spec) {
+    videoWrap.innerHTML = '';
+    const video = document.createElement('video');
+    video.src = videoUrl;
+    video.controls = true;
+    video.autoplay = true;
+    videoWrap.appendChild(video);
+
+    specTitle.textContent = spec.title;
+    specRows.innerHTML = '';
+    spec.data.forEach((d) => {
+      const row = document.createElement('div');
+      row.className = 'spec-row';
+      row.innerHTML = `<span>${d.label}</span><b>${d.value}</b>`;
+      specRows.appendChild(row);
+    });
+    specPanel.hidden = false;
+  }
+
+  function speak(text) {
+    if (!voiceToggle.checked || !('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-CN';
+    const zh = speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith('zh'));
+    if (zh) u.voice = zh;
+    u.rate = 1.05;
+    speechSynthesis.speak(u);
+  }
+
+  async function sendText(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    addMessage('user', trimmed);
+    inputEl.value = '';
+    const status = addMessage('assistant', '正在理解需求并生成视频…', { status: true });
+
+    try {
+      const resp = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: trimmed }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || '生成失败');
+      updateMessage(status, data.reply);
+      showVideo(data.videoUrl, data.spec);
+      speak(data.reply);
+    } catch (e) {
+      updateMessage(status, '出错了：' + e.message, { error: true });
+    }
+  }
+
+  async function uploadAudio(blob) {
+    const status = addMessage('assistant', '正在识别语音…', { status: true });
+    try {
+      const resp = await fetch('/api/stt', {
+        method: 'POST',
+        headers: { 'X-Audio-Mime': blob.type || 'audio/webm' },
+        body: blob,
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || '语音识别失败');
+      if (!data.text) throw new Error('没有听清，请靠近麦克风再说一次');
+      updateMessage(status, '识别到：' + data.text);
+      await sendText(data.text);
+    } catch (e) {
+      updateMessage(status, '语音识别出错：' + e.message, { error: true });
+    }
+  }
+
+  function setRecording(on) {
+    recording = on;
+    micBtn.classList.toggle('recording', on);
+    micBtn.textContent = on ? '⏹' : '🎤';
+    micBtn.title = on ? '点击停止录音' : '点击开始录音';
+  }
+
+  micBtn.addEventListener('click', async () => {
+    if (recording) {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      addMessage('assistant', '当前浏览器不支持麦克风录音，请改用文字输入。', { error: true });
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunks = [];
+      const candidates = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/wav'];
+      const mime = candidates.find((t) => MediaRecorder.isTypeSupported(t));
+      mediaRecorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      mediaRecorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        setRecording(false);
+        const blob = new Blob(chunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+        uploadAudio(blob);
+      };
+      mediaRecorder.start();
+      setRecording(true);
+    } catch (e) {
+      addMessage('assistant', '无法访问麦克风：' + e.message, { error: true });
+    }
+  });
+
+  sendBtn.addEventListener('click', () => sendText(inputEl.value));
+  inputEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendText(inputEl.value); });
+  document.querySelectorAll('.chip').forEach((chip) => {
+    chip.addEventListener('click', () => sendText(chip.textContent));
+  });
+
+  // 预加载语音列表（部分浏览器异步加载）
+  if ('speechSynthesis' in window) {
+    speechSynthesis.getVoices();
+    speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
+  }
+</script>
+</body>
+</html>
