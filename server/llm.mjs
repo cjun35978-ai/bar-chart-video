@@ -21,11 +21,22 @@ const GENERIC_TITLES = new Set([
   'bar chart', '视频标题', '标题', '数据标题',
 ]);
 
-const SYSTEM_PROMPT = `你是严格的 JSON 转换器。把用户的视频需求转成一个 JSON 对象。
-只输出一个 JSON 对象，禁止输出解释、禁止输出多个 JSON、禁止输出 markdown 代码块。
+const SYSTEM_PROMPT = `你同时支持三类创作：数据柱状图视频、单张静态图片、分镜漫画短片。先判断用户意图，再只输出一个 JSON 对象，禁止输出解释、禁止输出多个 JSON、禁止输出 markdown 代码块。
+判断规则：
+- kind="chart"：用户要做数据柱状图/条形图增长对比视频，提供了类目、月份或对应数值。
+- kind="image"：用户只要一张图片、绘画、海报、头像、壁纸、风景照、人物/卡通形象等单个静态画面。
+- kind="comic"：用户要一个有角色、有情节的故事短片、短剧、漫画、动画片段、电影片段、连续剧分集，需要分成多个场景连续呈现；没有给出数值数据。
+- kind="other"：故事大纲以外的闲聊、问答、打招呼、唱歌等既不是数据视频、单张图片也不是分镜短片的需求。
 JSON 格式：
-{"reply":"一句完整、不超过 30 字的友好确认说明，必须包含标题","title":"视频标题","data":[{"label":"Q1","value":120},{"label":"Q2","value":260},{"label":"Q3","value":420},{"label":"Q4","value":680}]}
-要求：data 固定 4 项，label 用 Q1-Q4，value 是大于 0 的数字；用户没给的数值用默认值；title 要具体，不能只写"视频/图表"。`;
+- 柱状图视频：{"kind":"chart","reply":"一句不超过 30 字、包含标题的友好确认","title":"视频标题","data":[{"label":"类目或月份名称","value":120},{"label":"类目或月份名称","value":260},{"label":"类目或月份名称","value":420},{"label":"类目或月份名称","value":680}]}
+- 单张图片：{"kind":"image","reply":"一句不超过 30 字的友好确认","prompt":"英文画面描述词，逗号分隔，包含主体、场景、光线、风格，供文生图模型使用"}
+- 分镜漫画短片：{"kind":"comic","reply":"一句不超过 30 字的友好确认","title":"短片标题","character":"英文：主角固定外形描述（young adult 年轻人、发型、服装、气质等；禁止使用 child、boy、girl、kid、12 years old、minor 等未成年表述），每个场景 prompt 都要沿用，保证人物一致","scenes":[{"caption":"中文一句旁白/字幕，不超过 24 字","prompt":"英文场景描述，包含主角外形、动作、环境、光线，风格标注 wholesome cartoon/anime illustration, fully clothed, wholesome"},{"caption":"……","prompt":"……"}]}
+- 其他需求：{"kind":"other","reply":"一句礼貌说明：这个需求暂时做不了，并引导用户要么给标题和四组数据做柱状图视频，要么描述想画的画面，要么给一个故事情节做分镜短片。"}
+要求：
+1. chart 时 data 固定 4 项；label 沿用用户原话的类目/月份/对象名称，不要一律写 Q1-Q4；value 为大于 0 的数字，没给的用默认值；title 要具体。
+2. image 时 prompt 必须是英文描述词，不要编造 data 或 scenes。
+3. comic 时 scenes 为 3 到 5 个；caption 是中文短句；每个 scene 的 prompt 都是英文，且都带上 character 里的主角外形；主角必须是成年人，画面健康正向；不要编造数值 data。
+4. other 时不要编造 data、prompt 或 scenes。`;
 
 const extractFirstObject = (s) => {
   const start = s.indexOf('{');
@@ -61,21 +72,60 @@ const normalizeSpec = (raw) => {
   const data = LABELS.map((label, i) => {
     const row = rows[i] || {};
     const value = Number(row.value);
+    const rawLabel = String(row.label || '').trim();
     return {
-      label: String(row.label || label),
+      label: rawLabel || label,
       value: Number.isFinite(value) && value > 0 ? value : DEFAULT_VALUES[i],
     };
   });
   return { title, data };
 };
 
+const FILLER_PREFIX = /^(帮我|帮|我要|我想要|我想|请|给我|来一个|来个|来|生成一个|生成|做一个|做个|做|一个|那个|这个|想要|想做|想|到)/;
+const GENERIC_TAIL = /(视频动画|柱状图|条形图|增长动画|统计图|增长图|数据图|演示|案例|视频|动画|图表)$/;
+
+// 先剥离 Q1–Q4 标签，避免标签里的数字被误判成数值。
+const stripLabels = (s) => s.replace(/Q[1-4]\b/gi, '');
+
+// 分镜短片相关关键词：有角色、有情节、多场景。
+const COMIC_INTENT = /(漫画|短剧|短片|动画|连续剧|电视剧|电影|剧情|故事片|分镜|第一幕|第二幕|第三幕|主角|少年|少女|灵狐|邂逅|冒险故事|一段故事)/;
+
+const extractTitle = (instruction) => {
+  const cleaned = stripLabels(instruction);
+  const head = /\d/.test(cleaned) ? cleaned.slice(0, cleaned.search(/\d/)) : cleaned;
+  let t = head
+    .replace(/分别|数值|数据|季度|四季度|四个季度/g, '')
+    .replace(/[，,。：:、！!？?\s]/g, '')
+    .trim();
+  let prev;
+  do { prev = t; t = t.replace(FILLER_PREFIX, '').trim(); } while (t !== prev);
+  do { prev = t; t = t.replace(GENERIC_TAIL, '').trim(); } while (t !== prev);
+  if (t.length < 2 || GENERIC_TITLES.has(t.toLowerCase())) return '季度销售额增长';
+  return t.slice(0, 40);
+};
+
+const FILLER_WORD = /(分别|数据|数值|视频|柱状图|条形图|增长|对比|销售|销量|营收|用户|会员|粉丝|季度|四季度|四个季度|的|和|与|及|做一个|做个|一个|来个|来一个|生成一个)/g;
+
 const fallbackSpecFromText = (instruction) => {
-  const numbers = (instruction.match(/\d+/g) || []).map(Number);
-  const values = numbers.length >= 4 ? numbers.slice(0, 4) : DEFAULT_VALUES.slice();
-  return {
-    title: '季度销售额增长',
-    data: LABELS.map((label, i) => ({ label, value: values[i] ?? DEFAULT_VALUES[i] })),
-  };
+  const segments = instruction.split(/[、,，;；\n]+/).map((s) => s.trim()).filter(Boolean);
+  const rows = [];
+  for (const seg of segments) {
+    const m = seg.match(/^([^\d]*?)\s*(\d+(?:\.\d+)?)/);
+    if (!m) continue;
+    let label = m[1].replace(FILLER_WORD, '').replace(/[：:、\s]/g, '').trim();
+    if (!label) label = LABELS[rows.length] || `项${rows.length + 1}`;
+    rows.push({ label, value: Number(m[2]) });
+    if (rows.length === 4) break;
+  }
+  // 没从文本里凑齐 4 项时，用默认标签和默认数值补齐。
+  const data = LABELS.map((label, i) => {
+    const row = rows[i];
+    return {
+      label: row?.label || label,
+      value: Number.isFinite(row?.value) && row.value > 0 ? row.value : DEFAULT_VALUES[i],
+    };
+  });
+  return { title: extractTitle(instruction), data };
 };
 
 const callWorkersAi = async (token, account, model, payload) => {
@@ -106,45 +156,132 @@ const parseWithModel = async (token, account, instruction, model) => {
             { role: 'system', content: SYSTEM_PROMPT },
             { role: 'user', content: instruction },
           ],
-          max_tokens: 320,
+          max_tokens: 800,
         }
       : {
           prompt: `${SYSTEM_PROMPT}\n用户需求：${instruction}`,
-          max_tokens: 320,
+          max_tokens: 800,
         };
 
   const text = await callWorkersAi(token, account, model, payload);
   if (!text) throw new Error('大模型返回为空');
   const cleaned = text.replace(/```json|```/g, '').trim();
-  return normalizeSpec(JSON.parse(extractFirstObject(cleaned)));
+  const raw = JSON.parse(extractFirstObject(cleaned));
+
+  if (String(raw.kind) === 'other') {
+    return {
+      kind: 'other',
+      reply: String(raw.reply || '这个需求暂时做不了，目前我可以做数据柱状图视频和图片。'),
+      spec: null,
+    };
+  }
+
+  if (String(raw.kind) === 'image') {
+    return {
+      kind: 'image',
+      reply: String(raw.reply || '图片马上就好。'),
+      imagePrompt: String(raw.prompt || '').trim(),
+      spec: null,
+    };
+  }
+
+  if (String(raw.kind) === 'comic') {
+    const rawScenes = Array.isArray(raw.scenes) ? raw.scenes.slice(0, 5) : [];
+    const scenes = rawScenes
+      .map((s) => ({
+        caption: String(s?.caption || '').trim(),
+        prompt: String(s?.prompt || '').trim(),
+      }))
+      .filter((s) => s.prompt);
+    if (!scenes.length) throw new Error('大模型未返回有效分镜');
+    return {
+      kind: 'comic',
+      reply: String(raw.reply || '分镜短片马上就好。'),
+      comic: {
+        title: String(raw.title || '分镜短片').slice(0, 40),
+        character: String(raw.character || '').trim(),
+        scenes,
+      },
+      spec: null,
+    };
+  }
+
+  const rows = Array.isArray(raw?.data) ? raw.data : [];
+  const hasValidValue = rows.some((r) => Number.isFinite(Number(r?.value)) && Number(r.value) > 0);
+  if (!hasValidValue) throw new Error('大模型未返回有效数值');
+  return { kind: 'chart', spec: normalizeSpec(raw) };
 };
+
+// 本地意图兜底：画图相关关键词。
+const IMAGE_INTENT = /(图片|图画|画一张|画一幅|画个|海报|头像|壁纸|照片|风景|竹林|森林|山水|卡通|动漫形象|动漫人物|插画|壁纸|背景图)/;
+// 既不是视频也不是画图的闲聊/问答关键词。
+const OTHER_INTENT = /(故事|小说|唱歌|歌曲|你好|您好|介绍一下|你是谁|聊天|讲个笑话)/;
 
 /**
  * 调用 Cloudflare Workers AI 解析自然语言需求。
- * 返回 { reply, spec }：reply 是给用户的口语化确认，spec 是视频规格。
+ * 返回 { kind, reply, spec, imagePrompt }：kind 为 chart/image/other。
  */
 export const callLlm = async (instruction) => {
   const token = process.env.CLOUDFLARE_API_TOKEN;
   const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const imageByLocal = IMAGE_INTENT.test(instruction);
+  const comicByLocal = COMIC_INTENT.test(instruction);
+  const otherByLocal = OTHER_INTENT.test(instruction);
+
+  // 离线模式：未配置云端凭证时，直接用本地规则解析。
   if (!token || !account) {
-    throw new Error('缺少 Cloudflare 凭证（CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID）');
+    if (comicByLocal) {
+      return { kind: 'other', reply: '分镜短片需要云端出图，当前离线模式暂不可用。', spec: null, offline: true };
+    }
+    if (imageByLocal) {
+      return { kind: 'image', reply: '图片生成需要云端服务，当前离线模式暂不可用。', imagePrompt: instruction, spec: null, offline: true };
+    }
+    if (otherByLocal) {
+      return { kind: 'other', reply: '这个需求暂时做不了，给我标题和四组数据可以做柱状图视频，描述画面可以画图。', spec: null, offline: true };
+    }
+    const spec = fallbackSpecFromText(instruction);
+    return {
+      kind: 'chart',
+      reply: `已按本地识别生成「${spec.title}」，视频马上就好。`,
+      spec,
+      offline: true,
+    };
   }
 
-  let spec;
-  let usedFallback = false;
+  let result;
   try {
-    spec = await parseWithModel(token, account, instruction, PRIMARY_MODEL);
+    result = await parseWithModel(token, account, instruction, PRIMARY_MODEL);
   } catch (e1) {
     try {
-      spec = await parseWithModel(token, account, instruction, FALLBACK_MODEL);
+      result = await parseWithModel(token, account, instruction, FALLBACK_MODEL);
     } catch (e2) {
-      spec = fallbackSpecFromText(instruction);
-      usedFallback = true;
+      if (comicByLocal) {
+        // 模型解析失败时，分镜降级为单张图片，避免直接报错。
+        return { kind: 'image', reply: '先给你画一张主角画面，分镜短片可以再描述得具体些。', imagePrompt: instruction, spec: null };
+      }
+      if (imageByLocal) {
+        return { kind: 'image', reply: '图片马上就好。', imagePrompt: instruction, spec: null };
+      }
+      if (otherByLocal) {
+        return { kind: 'other', reply: '这个需求暂时做不了，我可以做数据柱状图视频、静态图片和分镜短片。', spec: null };
+      }
+      const spec = fallbackSpecFromText(instruction);
+      return { kind: 'chart', reply: `好的，已按你说的数据生成「${spec.title}」。`, spec };
     }
   }
 
-  const reply = usedFallback
-    ? `好的，已按你说的数据生成「${spec.title}」。`
-    : `好的，已按你的需求生成「${spec.title}」，视频马上就好。`;
-  return { reply, spec };
+  if (result.kind === 'comic') {
+    return { kind: 'comic', reply: result.reply, comic: result.comic, spec: null };
+  }
+  if (result.kind === 'image') {
+    return { kind: 'image', reply: result.reply, imagePrompt: result.imagePrompt || instruction, spec: null };
+  }
+  if (result.kind === 'other') {
+    return { kind: 'other', reply: result.reply, spec: null };
+  }
+  return {
+    kind: 'chart',
+    reply: `好的，已按你的需求生成「${result.spec.title}」，视频马上就好。`,
+    spec: result.spec,
+  };
 };
