@@ -1,7 +1,12 @@
-# 语音视频助手（柱状图增长动画）
+# 语音视频助手（柱状图 / 图片 / 分镜短片）
 
-在 Remotion 柱状图视频机器人基础上，增加了浏览器网页聊天界面与语音对话能力：
-语音/文字输入 → Cloudflare Workers AI 理解需求 → Remotion 自动渲染柱状图增长动画 → 网页播放并语音播报回复。
+在 Remotion 柱状图机器人基础上，增加了网页聊天界面与语音对话能力，支持三类创作：
+
+- **数据柱状图视频**：给标题和四组数据 → 柱状图增长动画。
+- **静态图片**：描述画面 → 一张静态图（FLUX schnell）。
+- **分镜漫画短片**：给有人物、有情节的故事 → LLM 拆 3–5 幕，逐幕出静帧，Remotion 推拉镜头 + 中文字幕拼成 mp4。
+
+链路：文字 / 语音输入 → 意图分类解析 → 出图 / 渲染 → 网页播放。
 
 ## 运行
 
@@ -11,12 +16,18 @@
 npm install
 ```
 
-把 `.env.example` 复制为 `.env` 并填入 Cloudflare 凭证：
+把 `.env.example` 复制为 `.env`：
 
 ```
 CLOUDFLARE_API_TOKEN=...
 CLOUDFLARE_ACCOUNT_ID=...
+# 可选
+PUBLIC_PASSWORD=...
+PORT=8787
+HOST=127.0.0.1
 ```
+
+> **离线模式**：未填 Cloudflare 凭证时也能直接用——文字需求由本地规则解析（标题 + 四组数值），可正常出柱状图视频；此时语音识别与云端出图不可用。填好凭证后自动启用云端大模型解析、Whisper 语音转写与文生图。
 
 启动网页服务：
 
@@ -26,30 +37,36 @@ npm run server
 
 打开 http://127.0.0.1:8787 ：
 
-- 文字：在输入框写需求（标题 + 四个季度数值），点发送或回车。
-- 语音：点 🎤 开始说话，再点一次停止；录音经 Whisper 转成文字后自动发送。
-- 视频在右侧面板播放，下方显示标题与 Q1–Q4 数值；可勾选/关闭“语音播报回复”。
+- 文字：在输入框写需求，点「生成」或回车。
+- 语音：配置云端凭证后，点 🎤 开始说话，再点一次停止；录音经 Whisper 转成文字后自动发送。
+- 结果在右侧面板播放；分镜短片会同时展示各幕静帧与字幕。
 
 ## 接口
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/` | 聊天网页 |
-| POST | `/api/chat` | JSON `{text}` → `{reply, spec, videoUrl, videoFile}` |
+| POST | `/api/chat` | JSON `{text}` → `{reply, kind, ...}`；kind 为 `chart` / `image` / `comic` / `other` |
 | POST | `/api/stt` | 录音二进制（header `X-Audio-Mime`）→ `{text}` |
 | GET | `/video/:file` | 播放已渲染的 mp4（支持 Range） |
+| GET | `/image/:file` | 查看已生成的图片 |
 | GET | `/api/health` | 健康检查 |
 
 ## 链路与文件
 
-- `server/llm.mjs`：Workers AI 自然语言解析。主模型 `@cf/openai/gpt-oss-120b`，备用 `@cf/meta/llama-3.1-8b-instruct`；解析失败时从指令中提取数字兜底。
+- `server/llm.mjs`：Workers AI 意图分类与解析。主模型 `@cf/openai/gpt-oss-120b`，备用 `@cf/meta/llama-3.1-8b-instruct`；解析失败时从指令中提取数字兜底。
 - `server/voice.mjs`：Whisper `@cf/openai/whisper` 语音转文字。
-- `server/render.mjs`：Remotion 打包缓存 + 串行渲染，输出到 `out/gen-<时间戳>.mp4`。
-- `server.mjs`：内置 http 服务，路由、静态资源、视频 Range 响应、渲染队列。
-- `public/index.html`：聊天界面、录音采集、语音播报（浏览器 speechSynthesis）。
+- `server/image.mjs`：文生图 `@cf/black-forest-labs/flux-1-schnell`，base64 存盘到 `out/`。
+- `server/comic.mjs`：分镜编排，提示词净化（未成年表述替换为 young adult，追加健康风格后缀），逐幕出图与友好报错。
+- `server/render.mjs`：Remotion 打包缓存 + 串行渲染；柱状图输出 `out/gen-<时间戳>.mp4`，分镜短片输出 `out/gen-story-<时间戳>.mp4`。
+- `server.mjs`：内置 http 服务，路由、静态资源、视频 / 图片响应、渲染队列。
+- `public/index.html`：聊天界面、录音采集、三类结果分派展示。
 - `src/BarChartGrowth.tsx`：柱状图增长动画组件。
+- `src/StoryboardComic.tsx`：分镜短片组件，推拉镜头 + 字幕 + 标题条，时长按场景数动态计算。
+- `src/Root.tsx`：注册 Remotion 合成。
 
 ## 质量约定
 
-- 标题、Q1–Q4 标签与数值一一对应；数值为非正数时回退默认值。
+- 标题、类目标签与数值一一对应；数值为非正数时回退默认值。
 - 中文使用 Noto Sans CJK SC 字体栈；柱高比例与数值一致，动画结束后数值稳定无跳变。
+- 分镜主角固定为成年人，画面健康正向；静帧风格统一，字幕不超过 24 字。
